@@ -1,20 +1,21 @@
 name: Build and push
 
-# Keeps the tesseract-ocr image (python:3-alpine + tesseract-ocr + Dutch
-# tessdata_best model) current with upstream Python/Alpine security fixes
-# without anyone having to remember to rebuild it.
-#
-# Runs on a schedule and always builds with --pull: if the upstream base
-# hasn't changed, the resulting image is bit-for-bit identical and the push
-# is a no-op (same digest, no new layers stored). No separate "did the base
-# change" check is needed -- GHCR/Docker already dedupe on digest.
+# Builds the tesseract-ocr image and pushes it to GHCR when main changes the
+# Dockerfile, ocr_server.py or this workflow. Upstream updates arrive as
+# pull requests from upstream.yml that move the Dockerfile's pins, so a
+# merge of one is what rebuilds the image. Pull requests get a build without
+# a push, to show the pins still build; so do runs started on another branch
+# (upstream.yml starts one on its pull request's branch). Only main pushes.
 
 on:
-  schedule:
-    - cron: '0 3 * * *' # daily, 03:00 UTC
   workflow_dispatch: {}
   push:
     branches: [main]
+    paths:
+      - Dockerfile
+      - ocr_server.py
+      - .github/workflows/build.yml
+  pull_request:
     paths:
       - Dockerfile
       - ocr_server.py
@@ -33,6 +34,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
+        if: github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -44,5 +46,5 @@ jobs:
         with:
           context: .
           pull: true
-          push: true
+          push: ${{ github.ref == 'refs/heads/main' }}
           tags: ghcr.io/${{ github.repository_owner }}/tesseract-ocr:latest

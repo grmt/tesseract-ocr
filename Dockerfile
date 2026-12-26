@@ -4,18 +4,29 @@
 # tesseract-ocr + Dutch language data is ~27MB installed, vs. multiple GB
 # for a PyTorch/EasyOCR-based alternative.
 #
-# Rebuilt daily by .github/workflows/build.yml and pushed to GHCR, so
-# consumers just pull ghcr.io/grmt/tesseract-ocr:latest and get upstream
-# Python/Alpine/Tesseract security fixes automatically.
-FROM python:3-alpine
+# Every upstream input is pinned below. bin/check-upstream (run daily by
+# .github/workflows/upstream.yml) moves the pins and opens a pull request
+# when upstream changes; merging it rebuilds the image
+# (.github/workflows/build.yml). Don't edit the three pins by hand unless
+# you mean to: the next check puts them back to upstream's newest.
+FROM python:3-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
+
+# Alpine's tesseract-ocr package, from the base image's Alpine branch.
+# Alpine keeps only the newest build of a package, so an old pin stops
+# building once a new one is out; the check moves it the same day.
+ARG TESSERACT_VERSION=5.5.5-r0
+# Commit of github.com/tesseract-ocr/tessdata_best that nld.traineddata
+# comes from.
+ARG TESSDATA_BEST_COMMIT=9ddc24e750eec0994223a9edc3fcb434a2244f3b
 
 # The Alpine package bundles the "fast" (LSTM-lite, lower-accuracy) nld
 # model. Swap in the official "best" model instead (~8.5MB, still tiny) --
 # on a real scanned page the fast model produced garbage where Document AI
 # got clean text; best is the difference between usable and not.
-RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-nld wget && \
+RUN apk add --no-cache "tesseract-ocr=${TESSERACT_VERSION}" \
+      "tesseract-ocr-data-nld=${TESSERACT_VERSION}" wget && \
     wget -q -O /usr/share/tessdata/nld.traineddata \
-      https://github.com/tesseract-ocr/tessdata_best/raw/main/nld.traineddata
+      "https://github.com/tesseract-ocr/tessdata_best/raw/${TESSDATA_BEST_COMMIT}/nld.traineddata"
 
 COPY ocr_server.py /app/ocr_server.py
 WORKDIR /app

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Moves the Dockerfile's upstream pins to upstream's newest:
+#   - the python:3-alpine digest (Docker Hub);
+#   - TESSERACT_VERSION, Alpine's tesseract-ocr package in that base image's
+#     Alpine branch;
+#   - TESSDATA_BEST_COMMIT, the newest tessdata_best commit that changed
+#     nld.traineddata.
+# Prints one line per pin that moved ("name: old -> new") and leaves the
+# Dockerfile changed; prints nothing and changes nothing when all are current.
+# Needs docker (with buildx) and gh (GH_TOKEN). Run from the repo root.
+set -euo pipefail
+
+dockerfile=Dockerfile
+base_tag=python:3-alpine
+
+current() { sed -n "s/^ARG $1=//p" "$dockerfile"; }
+
+old_digest=$(sed -n "s/^FROM ${base_tag}@//p" "$dockerfile")
+old_tesseract=$(current TESSERACT_VERSION)
+old_tessdata=$(current TESSDATA_BEST_COMMIT)
+[ -n "$old_digest" ] && [ -n "$old_tesseract" ] && [ -n "$old_tessdata" ] || {
+    echo "Dockerfile: pin not found (FROM ${base_tag}@…, TESSERACT_VERSION, TESSDATA_BEST_COMMIT)" >&2
+    exit 1
+}
+
+new_digest=$(docker buildx imagetools inspect "$base_tag" --format '{{json .Manifest}}' | jq -r .digest)
+
+# apk search -x prints "<name>-<version>"; ask the new base, since the
+# package version depends on its Alpine branch.
+new_tesseract=$(docker run --rm "${base_tag}@${new_digest}" \
+    sh -c 'apk update -q >/dev/null && apk search -x tesseract-ocr' | sed -n 's/^tesseract-ocr-//p' | head -n 1)
+
+new_tessdata=$(gh api "repos/tesseract-ocr/tessdata_best/commits?path=nld.traineddata&per_page=1" -q '.[0].sha')
+
+for v in new_digest new_tesseract new_tessdata; do
+    [[ "${!v}" =~ ^[A-Za-z0-9:._-]+$ ]] || { echo "Unexpected $v: '${!v}'" >&2; exit 1; }
+done
+
+if [ "$new_digest" != "$old_digest" ]; then
+    sed -i "s|^FROM ${base_tag}@.*|FROM ${base_tag}@${new_digest}|" "$dockerfile"
+    echo "${base_tag}: ${old_digest} -> ${new_digest}"
+fi
+if [ "$new_tesseract" != "$old_tesseract" ]; then
+    sed -i "s|^ARG TESSERACT_VERSION=.*|ARG TESSERACT_VERSION=${new_tesseract}|" "$dockerfile"
+    echo "tesseract-ocr: ${old_tesseract} -> ${new_tesseract}"
+fi
+if [ "$new_tessdata" != "$old_tessdata" ]; then
+    sed -i "s|^ARG TESSDATA_BEST_COMMIT=.*|ARG TESSDATA_BEST_COMMIT=${new_tessdata}|" "$dockerfile"
+    echo "tessdata_best: ${old_tessdata} -> ${new_tessdata}"
+fi

@@ -1,0 +1,12 @@
+# The Dockerfile's pins (base image, tesseract-ocr, tessdata_best) are moved
+# by .github/workflows/upstream.yml, not by Dependabot, so it watches only
+# the actions the workflows use.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        update-types: [minor, patch]
