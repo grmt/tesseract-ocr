@@ -17,7 +17,7 @@ The `Dockerfile` pins every upstream input:
 [`upstream.yml`](.github/workflows/upstream.yml) runs
 [`bin/check-upstream`](bin/check-upstream) daily. When upstream has moved, it
 opens (or updates) one pull request, `chore/upstream-versions`, that moves the
-pins, and starts a test build on it. Merging that pull request rebuilds and
+pins, after a test build of them passed. Merging that pull request rebuilds and
 pushes the image ([`build.yml`](.github/workflows/build.yml)). So every
 upstream change is a commit, and nothing changes in the image without one.
 

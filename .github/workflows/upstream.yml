@@ -2,7 +2,8 @@ name: Upstream versions
 
 # Daily: moves the Dockerfile's pins (python:3-alpine digest, Alpine's
 # tesseract-ocr package, the tessdata_best commit) to upstream's newest with
-# bin/check-upstream, and opens or updates one pull request when any moved.
+# bin/check-upstream, test-builds, and opens or updates one pull request
+# when any moved.
 # Merging that pull request rebuilds the image (build.yml), so every upstream
 # change shows up in the history.
 #
@@ -20,7 +21,6 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  actions: write # to start build.yml on the pull request's branch
   contents: write
   pull-requests: write
 
@@ -50,6 +50,20 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      # A pull request opened with GITHUB_TOKEN triggers no workflows, and a
+      # build started by hand doesn't show on it, so test-build here: a pin
+      # that doesn't build never becomes a pull request.
+      - uses: docker/setup-buildx-action@v3
+        if: steps.check.outputs.changes != ''
+
+      - name: Test build (no push)
+        if: steps.check.outputs.changes != ''
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          pull: true
+          push: false
+
       - name: Open or update the pull request
         if: steps.check.outputs.changes != ''
         env:
@@ -62,7 +76,7 @@ jobs:
           git commit -qam "Upstream versions $(date -u +%Y-%m-%d)" -m "$CHANGES"
           git push -qf origin "$BRANCH"
 
-          body=$(printf 'Upstream moved:\n\n```\n%s\n```\n\nMerging rebuilds `ghcr.io/grmt/tesseract-ocr:latest`.\n\nOpened by `.github/workflows/upstream.yml`.\n' "$CHANGES")
+          body=$(printf 'Upstream moved:\n\n```\n%s\n```\n\nThe test build in this run passed. Merging rebuilds `ghcr.io/grmt/tesseract-ocr:latest`.\n\nOpened by `.github/workflows/upstream.yml`.\n' "$CHANGES")
           pr=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number')
           if [ -n "$pr" ]; then
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/pulls/${pr}" -f title="Upstream versions $(date -u +%Y-%m-%d)" -f body="$body" >/dev/null
@@ -70,6 +84,3 @@ jobs:
           else
             gh pr create --base main --head "$BRANCH" --title "Upstream versions $(date -u +%Y-%m-%d)" --body "$body"
           fi
-          # A pull request opened with GITHUB_TOKEN triggers no workflows, so
-          # start the build check on its branch here (it doesn't push there).
-          gh workflow run build.yml --ref "$BRANCH"

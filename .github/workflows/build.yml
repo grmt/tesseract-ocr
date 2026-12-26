@@ -4,8 +4,8 @@ name: Build and push
 # Dockerfile, ocr_server.py or this workflow. Upstream updates arrive as
 # pull requests from upstream.yml that move the Dockerfile's pins, so a
 # merge of one is what rebuilds the image. Pull requests get a build without
-# a push, to show the pins still build; so do runs started on another branch
-# (upstream.yml starts one on its pull request's branch). Only main pushes.
+# a push, to show the pins still build; so do runs started on another
+# branch. Only main pushes.
 
 on:
   workflow_dispatch: {}
