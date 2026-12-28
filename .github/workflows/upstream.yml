@@ -53,7 +53,7 @@ jobs:
       # A pull request opened with GITHUB_TOKEN triggers no workflows, and a
       # build started by hand doesn't show on it, so test-build here: a pin
       # that doesn't build never becomes a pull request.
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
         if: steps.check.outputs.changes != ''
 
       - name: Test build (no push)
