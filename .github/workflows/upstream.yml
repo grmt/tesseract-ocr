@@ -58,7 +58,7 @@ jobs:
 
       - name: Test build (no push)
         if: steps.check.outputs.changes != ''
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           pull: true
