@@ -1,10 +1,20 @@
 # tesseract-ocr
 
 Minimal HTTP wrapper around the `tesseract` CLI binary (`python:3-alpine` +
-`tesseract-ocr` + official Dutch `tessdata_best` language model), isolated as
+`tesseract-ocr` + official `tessdata_best` language models), isolated as
 its own lightweight internal container service.
 
 Pushed to GHCR as `ghcr.io/grmt/tesseract-ocr:latest`.
+
+## Use
+
+- `POST /ocr` with the image as the body (PNG, JPEG, TIFF, anything
+  leptonica reads) returns `{"text": "..."}`, read as Dutch.
+- `POST /ocr?lang=fra` reads it as French. `lang=fra+deu` reads it as both,
+  for a receipt in two languages; that is slower than one language.
+- Installed: `nld`, `fra`, `deu` and `ltz` (Luxembourgish), all from
+  `tessdata_best`. An unknown language gives a 400 with the list.
+- `GET /health` returns `{"ok": true, "languages": [...]}`.
 
 ## Upstream versions
 
@@ -12,7 +22,8 @@ The `Dockerfile` pins every upstream input:
 
 - the `python:3-alpine` digest;
 - `TESSERACT_VERSION`, Alpine's `tesseract-ocr` package;
-- `TESSDATA_BEST_COMMIT`, the `tessdata_best` commit of `nld.traineddata`.
+- `TESSDATA_BEST_COMMIT`, the `tessdata_best` commit of the models in
+  `TESSDATA_LANGS`.
 
 [`upstream.yml`](.github/workflows/upstream.yml) runs
 [`bin/check-upstream`](bin/check-upstream) daily. When upstream has moved, it

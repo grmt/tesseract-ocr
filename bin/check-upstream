@@ -4,7 +4,7 @@
 #   - TESSERACT_VERSION, Alpine's tesseract-ocr package in that base image's
 #     Alpine branch;
 #   - TESSDATA_BEST_COMMIT, the newest tessdata_best commit that changed
-#     nld.traineddata.
+#     one of the models in TESSDATA_LANGS.
 # Prints one line per pin that moved ("name: old -> new") and leaves the
 # Dockerfile changed; prints nothing and changes nothing when all are current.
 # Needs docker (with buildx) and gh (GH_TOKEN). Run from the repo root.
@@ -30,7 +30,12 @@ new_digest=$(docker buildx imagetools inspect "$base_tag" --format '{{json .Mani
 new_tesseract=$(docker run --rm "${base_tag}@${new_digest}" \
     sh -c 'apk update -q >/dev/null && apk search -x tesseract-ocr' | sed -n 's/^tesseract-ocr-//p' | head -n 1)
 
-new_tessdata=$(gh api "repos/tesseract-ocr/tessdata_best/commits?path=nld.traineddata&per_page=1" -q '.[0].sha')
+# The newest commit that changed one of the models in TESSDATA_LANGS.
+langs=$(sed -n 's/^ARG TESSDATA_LANGS="\(.*\)"$/\1/p' "$dockerfile")
+[ -n "$langs" ] || { echo "Dockerfile: TESSDATA_LANGS not found" >&2; exit 1; }
+new_tessdata=$(for lang in $langs; do
+    gh api "repos/tesseract-ocr/tessdata_best/commits?path=${lang}.traineddata&per_page=1" -q '.[0] | .commit.committer.date + " " + .sha'
+done | sort | tail -n 1 | cut -d' ' -f2)
 
 for v in new_digest new_tesseract new_tessdata; do
     [[ "${!v}" =~ ^[A-Za-z0-9:._-]+$ ]] || { echo "Unexpected $v: '${!v}'" >&2; exit 1; }
