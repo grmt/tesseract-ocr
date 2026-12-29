@@ -10,12 +10,27 @@ persistent model loaded in memory) as its own portable service, kept
 separate from the WordPress runtime so it stays easy to move to a new
 host independently of everything else.
 """
+import glob
 import json
+import os
+import re
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 PORT = 8080
+# Default language. POST /ocr?lang=fra, or lang=fra+deu for a receipt in
+# both, picks other installed models; GET /health lists them.
 LANG = "nld"
+TESSDATA = "/usr/share/tessdata"
+LANG_PATTERN = re.compile(r"^[a-z]{3}(?:_[a-z]+)?(?:\+[a-z]{3}(?:_[a-z]+)?)*$")
+
+
+def installed_languages():
+    return sorted(
+        os.path.basename(f)[: -len(".traineddata")]
+        for f in glob.glob(os.path.join(TESSDATA, "*.traineddata"))
+    )
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -31,14 +46,23 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path == "/health":
-            self._send_json({"ok": True})
+        if urlparse(self.path).path == "/health":
+            self._send_json({"ok": True, "languages": installed_languages()})
             return
         self._send_json({"error": "not found"}, status=404)
 
     def do_POST(self):
-        if self.path != "/ocr":
+        url = urlparse(self.path)
+        if url.path != "/ocr":
             self._send_json({"error": "not found"}, status=404)
+            return
+        lang = parse_qs(url.query).get("lang", [LANG])[0]
+        missing = [l for l in lang.split("+") if l not in installed_languages()]
+        if not LANG_PATTERN.match(lang) or missing:
+            self._send_json(
+                {"error": f"unknown language: {lang}", "languages": installed_languages()},
+                status=400,
+            )
             return
 
         length = int(self.headers.get("Content-Length", 0))
@@ -50,7 +74,7 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             result = subprocess.run(
-                ["tesseract", "-", "-", "-l", LANG],
+                ["tesseract", "-", "-", "-l", lang],
                 input=image_bytes,
                 capture_output=True,
                 timeout=60,
