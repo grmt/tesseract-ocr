@@ -56,7 +56,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path != "/ocr":
             self._send_json({"error": "not found"}, status=404)
             return
-        lang = parse_qs(url.query).get("lang", [LANG])[0]
+        # A query string reads "+" as a space, so "lang=fra+deu" arrives as
+        # "fra deu"; both spellings (and %2B) mean the same.
+        lang = parse_qs(url.query).get("lang", [LANG])[0].strip().replace(" ", "+")
         missing = [l for l in lang.split("+") if l not in installed_languages()]
         if not LANG_PATTERN.match(lang) or missing:
             self._send_json(
